@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "Table": {
+      "title": "Table",
+      "description": "A billiard table in the club.",
+      "type": "object",
+      "properties": {
+        "number": { "type": "integer" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "pausedAt": { "type": "string", "format": "date-time" },
+        "totalPausedMs": { "type": "integer" },
+        "tariffId": { "type": "string" },
+        "tariffName": { "type": "string" },
+        "pricePerHour": { "type": "number" },
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "packagePrice": { "type": "number" },
+        "packageDuration": { "type": "integer" }
+      },
+      "required": ["number"]
+    },
+    "HostGroup": {
+      "title": "Host Group",
+      "description": "A group of tables (e.g. VIP, Standard, Snooker).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "Tariff": {
+      "title": "Tariff",
+      "description": "Pricing tariff for billiard.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "pricePerHour": { "type": "number" },
+        "startHour": { "type": "integer" },
+        "endHour": { "type": "integer" },
+        "daysOfWeek": { "type": "array", "items": { "type": "integer" } },
+        "groupId": { "type": "string" },
+        "minPlayTime": { "type": "integer" },
+        "rounding": { "type": "integer" }
+      },
+      "required": ["name", "pricePerHour"]
+    },
+    "BarItem": {
+      "title": "BarItem",
+      "description": "Item available in the bar.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "costPrice": { "type": "number" },
+        "trackStock": { "type": "boolean" }
+      },
+      "required": ["name", "price", "quantity", "costPrice"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "An item ordered for a table.",
+      "type": "object",
+      "properties": {
+        "tableId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tableId", "itemId", "quantity"]
+    },
+    "ClosedSession": {
+      "title": "ClosedSession",
+      "description": "Historical record of a closed game session.",
+      "type": "object",
+      "properties": {
+        "tableNumber": { "type": "integer" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "durationMinutes": { "type": "integer" },
+        "gameAmount": { "type": "number" },
+        "barAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentType": { "type": "string", "enum": ["CASH", "CARD"] },
+        "user": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tableNumber", "totalAmount", "timestamp"]
+    },
+    "Log": {
+      "title": "Log",
+      "description": "Security log entry.",
+      "type": "object",
+      "properties": {
+        "user": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "timestamp"]
+    },
+    "ClubSettings": {
+      "title": "Club Settings",
+      "description": "Global club settings.",
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string" },
+        "packages": { 
+          "type": "array", 
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "price": { "type": "number" },
+              "durationMinutes": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/tables/{tableId}": { "schema": "Table", "description": "Active billiard tables." },
+    "/hostGroups/{groupId}": { "schema": "HostGroup", "description": "Groups of tables (VIP, etc)." },
+    "/tariffs/{tariffId}": { "schema": "Tariff", "description": "Available pricing tariffs." },
+    "/barItems/{itemId}": { "schema": "BarItem", "description": "Catalog of bar items." },
+    "/orders/{orderId}": { "schema": "Order", "description": "Active orders for tables." },
+    "/closedSessions/{sessionId}": { "schema": "ClosedSession", "description": "History of closed sessions." },
+    "/logs/{logId}": { "schema": "Log", "description": "System logs for security." },
+    "/settings/club": { "schema": "ClubSettings", "description": "Global club settings." },
+    "/users/{userId}": { "schema": "User", "description": "System users for authentication." }
+  }
+}

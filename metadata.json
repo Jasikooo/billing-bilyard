@@ -1,0 +1,5 @@
+{
+  "name": "JT- BUSINESS",
+  "description": "Профессиональная биллинговая система для бильярдных клубов. Поминутный расчет, управление баром, отчетность и real-time синхронизация на базе Firebase и Shadcn UI.",
+  "requestFramePermissions": []
+}

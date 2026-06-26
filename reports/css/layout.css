@@ -1,0 +1,168 @@
+﻿a{
+    transition: all .2s ease-out;
+}
+
+#logo{
+    line-height: 1;
+    padding-left: .5rem;
+    padding-right: .5rem;
+}
+
+#logo img{
+    /* vertical-align: unset; */
+    height: 36px;
+}
+
+#logo b{
+    vertical-align: middle;
+    display: inline-block;
+    margin: 0 .5rem;
+    font-weight: 500;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    color: #57a6c7;
+}
+
+.report-card-icon{
+    font-size: 3rem;
+    margin: 1rem auto .75rem auto;
+}
+
+#reports-list.card-deck, 
+.links-list.card-deck{
+    margin: 1rem auto;
+}
+
+#reports-list.card-deck .card, 
+.links-list.card-deck .card{
+    margin-top: .875rem;
+    margin-bottom: .875rem;
+    border: 0;
+    background-color: transparent;
+}
+
+#reports-list a.card-body, 
+.links-list a.card-body{
+    text-decoration: none;
+    padding: 1rem;
+    border: 1px solid rgba(0, 0, 0, 0.125);
+    border-radius: 0.25rem;
+}
+
+#reports-list a.card-body:hover, 
+.links-list a.card-body:hover{
+    background-color: #57a6c7;
+    color: #fff;
+    border-color: #57a6c7;
+}
+
+#reports-list .card-title, 
+.links-list .card-title{
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.links-list h2{
+    font-weight: 300;
+}
+
+.links-list .version{
+    font-weight: 500;
+}
+
+#footer{
+    position: relative;
+    font-size: .9rem;
+    border-top: 1px solid rgba(0,0,0,.1);
+    padding: .25rem .5rem 0 .5rem;
+    margin: 0 auto 50px auto;
+}
+
+.print-button{
+    position: fixed;
+    right: 2vw;
+    bottom: 2vw;
+    width: 50px;
+    height: 50px;
+    line-height: 50px;
+    text-align: center;
+    font-size: 24px;
+    display: none;
+}
+
+.pdf-button {
+    position: fixed;
+    right: 5vw;
+    bottom: 2vw;
+    width: 50px;
+    height: 50px;
+    line-height: 50px;
+    text-align: center;
+    font-size: 24px;
+    display: none;
+    background-color: #e13e3e !important;
+}
+
+.dropdown-menu .dropdown-item > i[class*='fa-']{
+    display: inline-block;
+    min-width: 1.75em;
+}
+
+.dropdown-toggle::after {
+    border: none !important;
+    font-family: "Font Awesome 5 Pro";
+    font-weight: 300;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: antialiased;
+    display: inline-block;
+    font-style: normal;
+    font-variant: normal;
+    text-rendering: auto;
+    line-height: 1;
+    vertical-align: 0;
+    content: "\f107";
+}
+.show .dropdown-toggle::after {
+    content: "\f106";
+}
+
+@media only screen and (min-width: 768px) {
+    .report-page + #footer .print-button{
+        display: block;
+    }
+    .report-page + #footer .pdf-button {
+        display: block;
+    }
+}
+
+@media only screen and (min-width: 1580px) {
+    .container {
+        max-width: 1520px;
+    }
+}
+
+@media only screen and (max-width: 767px) {
+    .navbar-collapse .navbar-nav .dropdown-menu{
+        display: block;
+        background-color: inherit;
+        box-shadow: none;
+        padding-top: 0;
+    }
+
+    .navbar-collapse .navbar-nav .dropdown-item, 
+    .navbar-collapse .navbar-nav .dropdown-item:focus, 
+    .navbar-collapse .navbar-nav .dropdown-item:hover{
+        color: #fff;
+        background-color: transparent;
+    }
+
+    .navbar-collapse .navbar-nav > .dropdown > .dropdown-toggle{
+        padding-left: .5rem;
+        padding-right: .5rem;
+        padding-bottom: 0;
+    }
+
+    .navbar-collapse .navbar-nav > .dropdown > .dropdown-toggle::after{
+        display: none;
+    }
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Relay Manager Options</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    div { margin-bottom: 10px; }
+    label { display: block; margin-bottom: 5px; }
+    input { width: 300px; padding: 5px; }
+  </style>
+</head>
+<body>
+  <h3>Настройки Relay Manager</h3>
+  <div>
+    <label>IP адрес реле:</label>
+    <input type="text" id="relayHost" placeholder="192.168.1.5">
+  </div>
+  <div>
+    <label>IP адрес принтера:</label>
+    <input type="text" id="printerHost" placeholder="192.168.1.10">
+  </div>
+  <div>
+    <label>URL разрешенного сайта (для проверки):</label>
+    <input type="text" id="allowedUrl" placeholder="https://your-app-domain.com">
+  </div>
+  <button id="save">Сохранить</button>
+  <p id="status"></p>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+﻿.flag-icon-background {
+    background-size: contain;
+    background-position: 50%;
+    background-repeat: no-repeat
+}
+
+.flag-icon {
+    background-size: contain;
+    background-position: 50%;
+    background-repeat: no-repeat;
+    position: relative;
+    display: inline-block;
+    width: 1.33333333em;
+    line-height: 2em
+}
+
+.flag-icon:before {
+    content: "\00a0";
+}
+
+.flag-icon-en {
+    background-image: url(../icons/flag-en.svg);
+}
+
+.flag-icon-el {
+    background-image: url(../icons/flag-el.svg);
+}
+
+.flag-icon-ru {
+    background-image: url(../icons/flag-ru.svg);
+}
+
+.flag-icon-da {
+    background-image: url(../icons/flag-da.svg);
+}
+
+.flag-icon-tr {
+    background-image: url(../icons/flag-tr.svg);
+}
+
+.flag-icon-fr {
+    background-image: url(../icons/flag-fr.svg);
+}
+
+.flag-icon-es {
+    background-image: url(../icons/flag-es.svg);
+}
+
+.flag-icon-pt {
+    background-image: url(../icons/flag-pt.svg);
+}
+
+.flag-icon-pt-BR {
+    background-image: url(../icons/flag-pt-br.svg);
+}

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Relay Manager for B-Expert Pro",
+  "version": "1.0",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://192.168.1.5/*"
+  ],
+  "externally_connectable": {
+    "matches": ["https://ais-dev-vgqx5uh562l4al6snehwbn-73594702095.asia-southeast1.run.app/*"]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html"
+}

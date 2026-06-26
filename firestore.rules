@@ -1,0 +1,156 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: tables
+// Fields:
+//   - number: int (required)
+//   - groupId: string
+//   - groupName: string
+//   - startTime: string (ISO date)
+//   - pausedAt: string (ISO date)
+//   - totalPausedMs: int
+//   - tariffId: string
+//   - tariffName: string
+//   - pricePerHour: number
+//   - packageId: string
+//   - packageName: string
+//   - packagePrice: number
+//   - packageDuration: int
+//
+// Collection: hostGroups
+// Fields:
+//   - name: string (required)
+//   - description: string
+//
+// Collection: tariffs
+// Fields:
+//   - name: string (required)
+//   - pricePerHour: number (required)
+//   - startHour: int
+//   - endHour: int
+//   - daysOfWeek: array (int)
+//   - groupId: string
+//   - minPlayTime: int
+//   - rounding: int
+//
+// Collection: barItems
+// Fields:
+//   - name: string (required)
+//   - price: number (required)
+//   - quantity: int (required)
+//   - costPrice: number (required)
+//   - trackStock: bool
+//
+// Collection: orders
+// Fields:
+//   - tableId: string (required)
+//   - itemId: string (required)
+//   - name: string
+//   - price: number
+//   - quantity: int (required)
+//   - addedAt: string (ISO date)
+//
+// Collection: closedSessions
+// Fields:
+//   - tableNumber: int (required)
+//   - startTime: string
+//   - endTime: string
+//   - durationMinutes: int
+//   - gameAmount: number
+//   - barAmount: number
+//   - discountAmount: number
+//   - totalAmount: number (required)
+//   - paymentType: string (CASH/CARD)
+//   - user: string
+//   - timestamp: string (required)
+//
+// Collection: logs
+// Fields:
+//   - user: string
+//   - action: string (required)
+//   - details: string
+//   - timestamp: string (required)
+//
+// Collection: settings
+// Document: club
+// Fields:
+//   - currency: string
+//   - packages: array (objects)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (request.auth.token.email == "jasik9595@gmail.com");
+    }
+
+    function isValidString(field, min, max) {
+      return request.resource.data[field] is string && 
+             request.resource.data[field].size() >= min && 
+             request.resource.data[field].size() <= max;
+    }
+
+    function isValidNumber(field, min, max) {
+      return request.resource.data[field] is number && 
+             request.resource.data[field] >= min && 
+             request.resource.data[field] <= max;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /tables/{tableId} {
+      allow read, write: if true;
+    }
+
+    match /hostGroups/{groupId} {
+      allow read, write: if true;
+    }
+
+    match /tariffs/{tariffId} {
+      allow read, write: if true;
+    }
+
+    match /barItems/{itemId} {
+      allow read, write: if true;
+    }
+
+    match /orders/{orderId} {
+      allow read, write: if true;
+    }
+
+    match /closedSessions/{sessionId} {
+      allow read, write: if true;
+    }
+
+    match /logs/{logId} {
+      allow read, write: if true;
+    }
+
+    match /settings/club {
+      allow read, write: if true;
+    }
+
+    match /shifts/{shiftId} {
+      allow read, write: if true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+  }
+}

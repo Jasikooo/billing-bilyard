@@ -1,0 +1,253 @@
+﻿.report-page{
+    font-size: .9rem;
+    margin: auto;
+}
+
+a, a:hover{
+    color: #57a6c7;
+}
+
+a:active, a:focus{
+    color: #f5821f;
+}
+
+.report-page > *:not(.row), .table-responsive{
+    margin-bottom: 1.5rem;
+    position: relative;
+}
+
+.report-header time{
+    float: right;
+    font-size: .9rem;
+    display: block;
+    text-align: right;
+    width: 100%;
+    border-bottom: 1px solid rgba(0,0,0,.1);
+    padding: 0 .5rem .25rem .5rem;
+}
+
+.report-header .date-range{
+    margin-left: .25rem;
+}
+
+h1{
+    margin-top: 1rem;
+    margin-bottom: 0;
+    font-weight: 300;
+    font-size: 2.6rem;
+}
+
+h1, h1 + .report-page-icon{
+    color: #57a6c7;
+}
+
+h2, h3, h4, p{
+    padding: 0 .75rem;
+}
+
+table td h2, table td h3, table td h4, table td p, 
+table th h2, table th h3, table th h4, table th p{
+    padding: 0;
+    margin-bottom: 0;
+}
+
+h2{
+    margin-bottom: 1rem;
+    font-size: 1.5rem;
+    font-weight: 400;
+}
+
+h4{
+    font-size: 1.2rem;
+}
+
+.td-col-75 tr > td:first-child{
+    width: 75%;
+}
+.td-col-70 tr > td:first-child{
+    width: 70%;
+}
+.td-col-50 tr > td:first-child{
+    width: 50%;
+}
+.td-col-25 tr > td:first-child{
+    width: 25%;
+}
+
+.td-col-2-text-right tr > td:nth-child(2n){
+    text-align: right;
+}
+
+.table-gizmo-light, .table-gizmo-light>td, .table-gizmo-light>th {
+    background-color: rgba(0,0,0,.025);
+}
+.table-gizmo-grey, .table-gizmo-grey>td, .table-gizmo-grey>th {
+    background-color: #e4e4e4;
+}
+.table-gizmo-blue, .table-gizmo-blue>td, .table-gizmo-blue>th {
+    background-color: #57a6c7;
+}
+.table-gizmo-green, .table-gizmo-green>td, .table-gizmo-green>th {
+    background-color: #95d038;
+}
+.table-gizmo-orange, .table-gizmo-orange>td, .table-gizmo-orange>th {
+    background-color: #f5821f;
+}
+
+.text-gizmo-blue {
+    color: #57a6c7 !important;
+}
+.text-gizmo-green {
+    color: #95d038 !important;
+}
+.text-gizmo-orange {
+    color: #f5821f !important;
+}
+
+.text-weight-300{
+    font-weight: 300;
+}
+.text-weight-500{
+    font-weight: 500;
+}
+
+.text-sm{
+    font-size: .9rem;
+}
+
+.text-xs{
+    font-size: .8rem;
+}
+
+.table-sm td, .table-sm th{
+    padding-left: .75rem;
+    padding-right: .75rem;
+}
+
+.table-hover tbody tr:hover{
+    background-color: rgba(0,0,0,.025);
+}
+
+.bg-gizmo-alt {
+    background-color: rgba(0,0,0,.025) !important;
+}
+
+.pl-6, .px-6 {
+    padding-left: 3.5rem!important;
+}
+
+.report-section{
+    position: relative;
+    background-color: #fff;
+    border-radius: 4px;
+    box-shadow: 0 .125rem .25rem rgba(0,0,0,.075);
+    padding: .75rem .5rem 0 .5rem;
+    margin-bottom: 2rem;
+}
+
+.report-section .table-responsive:last-child{
+    margin-bottom: 0;
+}
+
+.list-group.report-type-filters{
+    padding: 0 .5rem;
+    font-size: .9rem;
+}
+
+.list-group.report-type-filters .list-group-item{
+    background-color: transparent;
+}
+
+.list-group.report-type-filters .list-group-item b{
+    font-weight: 500;
+}
+
+.table-hover tbody tr.report-tr-section:hover{
+    background-color: inherit;
+}
+
+tbody tr.report-tr-section > td{
+    padding-top: 1.3rem;
+}
+tbody tr.report-tr-section.report-tr-section-lg ~ .report-tr-section-lg > td{
+    padding-top: 2.6rem;
+}
+
+.w-10{ width: 10%; }
+.w-15{ width: 15%; }
+.w-20{ width: 20%; }
+.w-25{ width: 25%; }
+.w-30{ width: 30%; }
+.w-40{ width: 40%; }
+
+.table-responsive > canvas{
+    height: 45vh;
+}
+
+.single-invoice table tr td:last-child{
+    text-align: right;
+}
+
+h1 + .report-page-icon{
+    display: none;
+    margin-right: .5rem;
+    font-size: 3rem;
+}
+
+@media only screen and (max-width: 420px){
+    th h2{
+        font-size: 1.2rem;
+        line-height: 1.4;
+        font-weight: 500;
+    }
+}
+
+@media only screen and (min-width: 576px){
+    .report-page{
+        font-size: 1rem;
+    }
+
+    h1{
+        font-size: 3rem;
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    h1{
+        font-size: 4rem;
+    }
+
+    h2{
+        font-size: 1.7rem;
+    }
+
+    .single-invoice{
+        max-width: 420px;
+    }
+}
+
+@media only screen and (min-width: 1280px){
+    .report-page, .report-page + #footer {
+        max-width: 1200px;
+    }
+
+    .report-page.report-page-lg, .report-page.report-page-lg + #footer{
+        max-width: 1520px;
+    }
+
+    h1 + .report-page-icon{
+        display: inline-block;
+    }
+}
+
+.user-info table tr td:last-child {
+    text-align: right;
+}
+
+.number {
+    text-align: right;
+}
+
+.leftalign {
+    text-align: left;
+}
