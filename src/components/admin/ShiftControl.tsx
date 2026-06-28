@@ -40,14 +40,14 @@ export const ShiftControl = ({ cashierId }: { cashierId: string }) => {
     <div className="flex items-center gap-4 bg-[#1a1a1a] p-3 rounded-xl border border-neutral-800/80 shadow-device">
       {/* LED Status Light */}
       <div className="flex flex-col items-center gap-1 min-w-[50px] font-mono text-[9px] text-neutral-500 uppercase">
-        <span>SHIFT</span>
+        <span>СМЕНА</span>
         <div className={`w-3.5 h-3.5 rounded-full border border-neutral-900 transition-all duration-300 ${
           activeShift 
-            ? 'bg-[#ff3333] drop-shadow-[0_0_8px_rgba(255,51,51,0.8)] shadow-[inset_0_1px_3px_rgba(255,255,255,0.4)]' 
-            : 'bg-[#153a15] border-green-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]'
+            ? 'bg-emerald-500 drop-shadow-[0_0_8px_rgba(16,185,129,0.8)] shadow-[inset_0_1px_3px_rgba(255,255,255,0.4)]' 
+            : 'bg-[#3d1414] border-red-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]'
         }`} />
-        <span className={activeShift ? 'text-[#ff3333] font-bold' : 'text-neutral-600'}>
-          {activeShift ? 'ACTIVE' : 'OFFLINE'}
+        <span className={activeShift ? 'text-emerald-500 font-bold' : 'text-neutral-600'}>
+          {activeShift ? 'ОТКРЫТА' : 'ЗАКРЫТА'}
         </span>
       </div>
 

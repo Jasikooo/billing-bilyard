@@ -79,6 +79,12 @@ import { BarStockView } from "./components/BarStockView";
 import { AnalyticsDashboard } from "./components/admin/AnalyticsDashboard";
 import { ShiftControl } from "./components/admin/ShiftControl";
 import { ShiftHistoryView } from "./components/admin/ShiftHistoryView";
+import { UsersControl } from "./components/admin/UsersControl";
+import { BillingControl } from "./components/admin/BillingControl";
+import { TablesControl } from "./components/admin/TablesControl";
+import { GroupsControl } from "./components/admin/GroupsControl";
+import { BarControl } from "./components/admin/BarControl";
+import { LogsView } from "./components/admin/LogsView";
 import { Shift, shiftService } from "./services/shiftService";
 import { useActiveShift } from "./hooks/useShifts";
 
@@ -358,7 +364,7 @@ const TableCard = ({
             isOccupied && isBilliardActive && !isPaused && "text-[#ff3333] drop-shadow-[0_0_2px_rgba(255,51,51,0.5)]",
             isOccupied && isBilliardActive && isPaused && "text-amber-500 drop-shadow-[0_0_2px_rgba(245,158,11,0.5)]"
           )}>
-            {!isOccupied ? "READY" : !isBilliardActive ? "OPEN" : isPaused ? "PAUSE" : "PLAY"}
+            {!isOccupied ? "СВОБОДЕН" : !isBilliardActive ? "ОТКРЫТ" : isPaused ? "ПАУЗА" : "ИГРА"}
           </span>
         </div>
       </div>
@@ -370,7 +376,7 @@ const TableCard = ({
         
         {/* Fine Scanlines */}
         <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[size:100%_4px,6px_100%] pointer-events-none opacity-25"></div>
-
+ 
         <div className="flex flex-col gap-0.5">
           <span className="text-[8px] font-mono text-neutral-500 tracking-wider uppercase">Игровое время</span>
           <div className={cn(
@@ -389,7 +395,7 @@ const TableCard = ({
             )}
           </div>
         </div>
-
+ 
         <div className="flex flex-col items-end gap-0.5">
           <span className="text-[8px] font-mono text-neutral-500 tracking-wider uppercase">Сумма ({clubSettings.currency})</span>
           <div className={cn(
@@ -403,11 +409,11 @@ const TableCard = ({
           </div>
         </div>
       </div>
-
+ 
       {/* Embedded plate with tariff details */}
       <div className="flex justify-between items-center text-[9px] font-mono text-neutral-500 border-t border-neutral-900 pt-2 px-1">
-        <span>T-CLASS: {table.packageName || table.tariffName || "STANDARD"}</span>
-        <span>RATE: {table.pricePerHour || "0"} {clubSettings.currency}/HR</span>
+        <span>ТАРИФ: {table.packageName || table.tariffName || "СТАНДАРТ"}</span>
+        <span>СТОИМОСТЬ: {table.pricePerHour || "0"} {clubSettings.currency}/час</span>
       </div>
     </div>
   );
@@ -474,7 +480,7 @@ const TablesView = ({ tables, setSelectedTable, setIsControlModalOpen, clubSetti
               "text-lg font-mono font-bold tracking-wider",
               activeShift ? "text-emerald-400" : "text-[#ff3333]"
             )}>
-              {activeShift ? "• ON-LINE" : "• OFF-LINE"}
+              {activeShift ? "• ОТКРЫТА" : "• ЗАКРЫТА"}
             </div>
             {activeShift && (
               <div className="text-sm font-digital tracking-widest text-blue-400 drop-shadow-[0_0_4px_rgba(96,165,250,0.4)]">
@@ -510,33 +516,216 @@ const TablesView = ({ tables, setSelectedTable, setIsControlModalOpen, clubSetti
 
 // --- Views ---
 
-const ReportsView = ({ closedSessions, clubSettings, tables }: any) => {
+const ReportsView = ({ closedSessions = [], clubSettings, tables = [], activeShift }: any) => {
   const [selectedSession, setSelectedSession] = useState<any>(null);
-  const today = startOfDay(new Date());
-  const todaySessions = closedSessions.filter((s: any) => new Date(s.timestamp) >= today);
   
-  const summary = {
-    total: todaySessions.reduce((sum, s) => sum + s.totalAmount, 0),
-    cash: todaySessions.filter((s: any) => s.paymentType === 'CASH').reduce((sum, s) => sum + s.totalAmount, 0),
-    card: todaySessions.filter((s: any) => s.paymentType === 'CARD').reduce((sum, s) => sum + s.totalAmount, 0),
-    count: todaySessions.length,
-    avg: todaySessions.length > 0 ? todaySessions.reduce((sum, s) => sum + s.totalAmount, 0) / todaySessions.length : 0
-  };
+  // Advanced Filter States
+  const [selectedPeriod, setSelectedPeriod] = useState<string>("today");
+  const [customStartDate, setCustomStartDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
+  const [customEndDate, setCustomEndDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
+  const [selectedTableFilter, setSelectedTableFilter] = useState<string>("all");
+  const [selectedUserFilter, setSelectedUserFilter] = useState<string>("all");
+  const [selectedPaymentTypeFilter, setSelectedPaymentTypeFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
+  // Reset to page 1 on filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedPeriod, customStartDate, customEndDate, selectedTableFilter, selectedUserFilter, selectedPaymentTypeFilter, searchQuery]);
+
+  // Extract unique filters from closed sessions
+  const uniqueUsers = useMemo(() => {
+    const usersSet = new Set<string>();
+    closedSessions.forEach((s: any) => {
+      if (s.user) usersSet.add(s.user);
+    });
+    return Array.from(usersSet).sort();
+  }, [closedSessions]);
+
+  const uniqueTables = useMemo(() => {
+    const tablesSet = new Set<number>();
+    closedSessions.forEach((s: any) => {
+      if (s.tableNumber) tablesSet.add(s.tableNumber);
+    });
+    return Array.from(tablesSet).sort((a, b) => a - b);
+  }, [closedSessions]);
+
+  // Period filtering logic
+  const filteredByPeriod = useMemo(() => {
+    const now = new Date();
+    let start = startOfDay(now);
+    let end = endOfDay(now);
+
+    if (selectedPeriod === "today") {
+      start = startOfDay(now);
+      end = endOfDay(now);
+    } else if (selectedPeriod === "yesterday") {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      start = startOfDay(yesterday);
+      end = endOfDay(yesterday);
+    } else if (selectedPeriod === "3days") {
+      const threeDaysAgo = new Date();
+      threeDaysAgo.setDate(threeDaysAgo.getDate() - 2);
+      start = startOfDay(threeDaysAgo);
+      end = endOfDay(now);
+    } else if (selectedPeriod === "7days") {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+      start = startOfDay(sevenDaysAgo);
+      end = endOfDay(now);
+    } else if (selectedPeriod === "currentShift") {
+      if (activeShift) {
+        start = activeShift.openedAt?.toDate ? activeShift.openedAt.toDate() : new Date(activeShift.openedAt);
+        end = now;
+      } else {
+        start = startOfDay(now);
+        end = endOfDay(now);
+      }
+    } else if (selectedPeriod === "custom") {
+      start = customStartDate ? startOfDay(new Date(customStartDate)) : startOfDay(now);
+      end = customEndDate ? endOfDay(new Date(customEndDate)) : endOfDay(now);
+    } else if (selectedPeriod === "all") {
+      return closedSessions;
+    }
+
+    return closedSessions.filter((s: any) => {
+      const ts = new Date(s.timestamp);
+      return ts >= start && ts <= end;
+    });
+  }, [closedSessions, selectedPeriod, customStartDate, customEndDate, activeShift]);
+
+  // Advanced Filters combination
+  const finalFilteredSessions = useMemo(() => {
+    return filteredByPeriod.filter((s: any) => {
+      // 1. Table filter
+      if (selectedTableFilter !== "all" && String(s.tableNumber) !== String(selectedTableFilter)) {
+        return false;
+      }
+      // 2. User / operator filter
+      if (selectedUserFilter !== "all" && s.user !== selectedUserFilter) {
+        return false;
+      }
+      // 3. Payment Type filter
+      if (selectedPaymentTypeFilter !== "all" && s.paymentType !== selectedPaymentTypeFilter) {
+        return false;
+      }
+      // 4. Search query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchTable = `№${s.tableNumber}`.toLowerCase().includes(q) || String(s.tableNumber).includes(q);
+        const matchUser = s.user ? s.user.toLowerCase().includes(q) : false;
+        const matchAmount = String(s.totalAmount).includes(q);
+        if (!matchTable && !matchUser && !matchAmount) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [filteredByPeriod, selectedTableFilter, selectedUserFilter, selectedPaymentTypeFilter, searchQuery]);
+
+  // Compute stats based on selected filters
+  const stats = useMemo(() => {
+    let total = 0;
+    let billiard = 0;
+    let bar = 0;
+    let service = 0;
+    let discount = 0;
+    let cash = 0;
+    let card = 0;
+
+    finalFilteredSessions.forEach((s: any) => {
+      total += s.totalAmount || 0;
+      billiard += s.gameAmount || 0;
+      bar += s.barAmount || 0;
+      service += s.serviceAmount || 0;
+      discount += s.discountAmount || 0;
+      if (s.paymentType === 'CASH') {
+        cash += s.totalAmount || 0;
+      } else if (s.paymentType === 'CARD') {
+        card += s.totalAmount || 0;
+      }
+    });
+
+    const count = finalFilteredSessions.length;
+    const avg = count > 0 ? total / count : 0;
+
+    return { total, billiard, bar, service, discount, cash, card, count, avg };
+  }, [finalFilteredSessions]);
+
+  // Load heatmap over hours based on selected filter
   const heatmapData = useMemo(() => {
     const hours: { [key: string]: number } = {};
     for (let i = 0; i < 24; i++) hours[i.toString().padStart(2, '0')] = 0;
     
-    closedSessions.forEach((s: any) => {
-      const h = new Date(s.timestamp).getHours().toString().padStart(2, '0');
+    finalFilteredSessions.forEach((s: any) => {
+      const ts = new Date(s.timestamp || s.endTime || s.startTime);
+      const h = ts.getHours().toString().padStart(2, '0');
       hours[h] = (hours[h] || 0) + 1;
     });
     
     return Object.entries(hours).map(([hour, count]) => ({ hour, count }));
-  }, [closedSessions]);
+  }, [finalFilteredSessions]);
+
+  // Export dynamically filtered data to Excel/CSV with Cyrillic BOM
+  const handleExportCSV = () => {
+    if (finalFilteredSessions.length === 0) {
+      toast.error("Нет данных для экспорта");
+      return;
+    }
+
+    const headers = ["ID", "Стол", "Дата закрытия", "Начало сеанса", "Конец сеанса", "Длительность (мин)", "Сумма игры", "Сумма бара", "Сервисный сбор", "Скидка", "Итого", "Тип оплаты", "Кассир"];
+    const csvRows = [headers.join(",")];
+
+    finalFilteredSessions.forEach((s: any) => {
+      const row = [
+        s.id || "",
+        `Стол №${s.tableNumber}`,
+        format(new Date(s.timestamp), "dd.MM.yyyy HH:mm"),
+        format(new Date(s.startTime), "HH:mm"),
+        format(new Date(s.endTime), "HH:mm"),
+        s.durationMinutes || 0,
+        s.gameAmount || 0,
+        s.barAmount || 0,
+        s.serviceAmount || 0,
+        s.discountAmount || 0,
+        s.totalAmount || 0,
+        s.paymentType === 'CARD' ? "Карта" : "Наличные",
+        `"${(s.user || "").replace(/"/g, '""')}"`
+      ];
+      csvRows.push(row.join(","));
+    });
+
+    const csvContent = "\uFEFF" + csvRows.join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `otchet_smena_${format(new Date(), "yyyy-MM-dd_HH-mm")}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Отчет экспортирован в CSV");
+  };
+
+  // Pagination slice
+  const paginatedSessions = useMemo(() => {
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    return finalFilteredSessions.slice(startIndex, startIndex + itemsPerPage);
+  }, [finalFilteredSessions, currentPage]);
+
+  const totalPages = Math.ceil(finalFilteredSessions.length / itemsPerPage);
+
+  const cardPct = stats.total > 0 ? (stats.card / stats.total) * 100 : 0;
+  const cashPct = stats.total > 0 ? (stats.cash / stats.total) * 100 : 0;
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Detail Dialog */}
       <Dialog open={!!selectedSession} onOpenChange={() => setSelectedSession(null)}>
         <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
           <DialogHeader className="border-b border-neutral-900 pb-4">
@@ -612,6 +801,15 @@ const ReportsView = ({ closedSessions, clubSettings, tables }: any) => {
                   </div>
                 )}
 
+                {selectedSession.discountAmount > 0 && (
+                  <div className="flex justify-between items-center text-xs text-neutral-400">
+                    <span className="uppercase tracking-wider font-bold text-rose-500">Скидка:</span>
+                    <span className="font-digital text-rose-500 font-bold">
+                      -{selectedSession.discountAmount} <span className="text-[9px] font-mono text-rose-500">{clubSettings.currency}</span>
+                    </span>
+                  </div>
+                )}
+
                 <div className="border-t border-neutral-900 pt-3 flex justify-between items-center">
                   <span className="text-xs uppercase tracking-widest text-neutral-400 font-bold">Итого:</span>
                   <span className="text-2xl font-digital font-bold text-emerald-500 drop-shadow-[0_0_6px_rgba(16,185,129,0.4)]">
@@ -631,116 +829,404 @@ const ReportsView = ({ closedSessions, clubSettings, tables }: any) => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <div className="flex justify-between items-end">
+
+      {/* View Header with title & Export */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-black tracking-tight">ОТЧЕТ ПО СМЕНЕ</h2>
-          <p className="text-slate-400 font-bold text-xs uppercase tracking-widest mt-1">Сегодня, {format(new Date(), "d MMMM yyyy", { locale: ru })}</p>
+          <h2 className="text-2xl font-black tracking-tight flex items-center gap-2">
+            <Receipt className="w-6 h-6 text-slate-900" /> ОТЧЕТЫ ПО СМЕНАМ И СЕАНСАМ
+          </h2>
+          <p className="text-slate-400 font-bold text-xs uppercase tracking-widest mt-1">
+            {selectedPeriod === "today" ? `Сегодня, ${format(new Date(), "d MMMM yyyy", { locale: ru })}` : "Архив и детализация платежей клуба"}
+          </p>
         </div>
-        {/* <Button variant="outline" className="rounded-xl font-black gap-2 border-2">
-          <Download className="w-4 h-4" /> ЭКСПОРТ CSV
-        </Button> */}
+        <Button 
+          variant="outline" 
+          onClick={handleExportCSV} 
+          className="rounded-xl font-black gap-2 border-2 border-emerald-500/30 hover:bg-emerald-50 hover:text-emerald-700 text-emerald-600 transition-all font-mono text-xs shadow-sm self-stretch sm:self-auto h-11"
+        >
+          <Download className="w-4 h-4" /> ЭКСПОРТ В CSV
+        </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="card-minimal p-6">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Выручка</p>
-          <div className="text-2xl font-black">{summary.total.toFixed(0)} {clubSettings.currency}</div>
-        </div>
-        <div className="card-minimal p-6">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Безнал / Нал</p>
-          <div className="text-xl font-black text-slate-900">{summary.card.toFixed(0)} / {summary.cash.toFixed(0)} {clubSettings.currency}</div>
-        </div>
-        <div className="card-minimal p-6">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Игр</p>
-          <div className="text-2xl font-black">{summary.count}</div>
-        </div>
-        <div className="card-minimal p-6">
-          <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Средний чек</p>
-          <div className="text-2xl font-black">{summary.avg.toFixed(0)} {clubSettings.currency}</div>
-        </div>
-      </div>
-
-      <Card className="border-2 overflow-hidden">
-        <CardHeader className="bg-slate-50/50 border-b">
-          <CardTitle className="text-sm font-black flex items-center gap-2">
-            <Flame className="w-4 h-4 text-rose-500" /> ТЕПЛОВАЯ КАРТА ЗАГРУЗКИ
+      {/* Advanced Filters Card */}
+      <Card className="border-2 rounded-2xl overflow-hidden shadow-sm">
+        <CardHeader className="bg-slate-50/50 border-b py-3 px-6">
+          <CardTitle className="text-xs font-black uppercase text-slate-500 tracking-wider flex items-center gap-2">
+            Фильтры и поиск
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
-          <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={heatmapData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis 
-                  dataKey="hour" 
-                  axisLine={false} 
-                  tickLine={false} 
-                  tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
-                />
-                <YAxis hide />
-                <Tooltip 
-                  cursor={{ fill: '#f8fafc' }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      return (
-                        <div className="bg-slate-900 text-white p-2 rounded-lg text-[10px] font-black">
-                          {payload[0].value} игр в {payload[0].payload.hour}:00
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {heatmapData.map((entry, index) => (
-                    <Cell 
-                      key={`cell-${index}`} 
-                      fill={entry.count > 5 ? '#f43f5e' : entry.count > 2 ? '#f59e0b' : '#e2e8f0'} 
-                    />
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            {/* Период */}
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Период</Label>
+              <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
+                <SelectTrigger className="rounded-xl border-2 font-bold bg-slate-50/50 h-9 text-xs">
+                  <SelectValue placeholder="Выберите период">
+                    {selectedPeriod === "today" && "Сегодня"}
+                    {selectedPeriod === "yesterday" && "Вчера"}
+                    {selectedPeriod === "3days" && "Последние 3 дня"}
+                    {selectedPeriod === "7days" && "Последние 7 дней"}
+                    {selectedPeriod === "currentShift" && "Текущая смена"}
+                    {selectedPeriod === "all" && "За всё время"}
+                    {selectedPeriod === "custom" && "Свой диапазон"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl font-mono text-xs">
+                  <SelectItem value="today">Сегодня</SelectItem>
+                  <SelectItem value="yesterday">Вчера</SelectItem>
+                  <SelectItem value="3days">Последние 3 дня</SelectItem>
+                  <SelectItem value="7days">Последние 7 дней</SelectItem>
+                  <SelectItem value="currentShift" disabled={!activeShift}>
+                    Текущая смена {activeShift ? "(Активна)" : "(Закрыта)"}
+                  </SelectItem>
+                  <SelectItem value="all">За всё время</SelectItem>
+                  <SelectItem value="custom">Свой диапазон...</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Стол */}
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Стол</Label>
+              <Select value={selectedTableFilter} onValueChange={setSelectedTableFilter}>
+                <SelectTrigger className="rounded-xl border-2 font-bold bg-slate-50/50 h-9 text-xs">
+                  <SelectValue placeholder="Все столы">
+                    {selectedTableFilter === "all" ? "Все столы" : `Стол №${selectedTableFilter}`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl font-mono text-xs">
+                  <SelectItem value="all">Все столы</SelectItem>
+                  {uniqueTables.map(num => (
+                    <SelectItem key={num} value={String(num)}>Стол №{num}</SelectItem>
                   ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Кассир */}
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Кассир</Label>
+              <Select value={selectedUserFilter} onValueChange={setSelectedUserFilter}>
+                <SelectTrigger className="rounded-xl border-2 font-bold bg-slate-50/50 h-9 text-xs">
+                  <SelectValue placeholder="Все кассиры">
+                    {selectedUserFilter === "all" ? "Все кассиры" : selectedUserFilter}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl font-mono text-xs">
+                  <SelectItem value="all">Все кассиры</SelectItem>
+                  {uniqueUsers.map(u => (
+                    <SelectItem key={u} value={u}>{u}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Способ оплаты */}
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Тип оплаты</Label>
+              <Select value={selectedPaymentTypeFilter} onValueChange={setSelectedPaymentTypeFilter}>
+                <SelectTrigger className="rounded-xl border-2 font-bold bg-slate-50/50 h-9 text-xs">
+                  <SelectValue placeholder="Все типы">
+                    {selectedPaymentTypeFilter === "all" && "Все оплаты"}
+                    {selectedPaymentTypeFilter === "CASH" && "Наличные"}
+                    {selectedPaymentTypeFilter === "CARD" && "Карта"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl font-mono text-xs">
+                  <SelectItem value="all">Все оплаты</SelectItem>
+                  <SelectItem value="CASH">Наличные (НАЛ)</SelectItem>
+                  <SelectItem value="CARD">Карта (БЕЗНАЛ)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Поиск */}
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Поиск по сумме/имени</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  type="text"
+                  placeholder="Начните вводить..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 rounded-xl border-2 font-bold bg-slate-50/50 h-9 text-xs"
+                />
+              </div>
+            </div>
           </div>
+
+          {/* Custom Date Picker Inputs */}
+          {selectedPeriod === "custom" && (
+            <motion.div 
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border-2 border-dashed mt-4"
+            >
+              <div className="space-y-1.5">
+                <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Дата начала диапазона</Label>
+                <Input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="rounded-xl border-2 font-bold bg-white h-9 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Дата окончания диапазона</Label>
+                <Input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="rounded-xl border-2 font-bold bg-white h-9 text-xs"
+                />
+              </div>
+            </motion.div>
+          )}
         </CardContent>
       </Card>
 
-      <Card className="border-2">
-        <CardHeader>
-          <CardTitle className="text-sm font-black">ПОСЛЕДНИЕ СЕССИИ</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-slate-50/50">
-                <TableHead className="text-[10px] font-black uppercase tracking-widest">Стол</TableHead>
-                <TableHead className="text-[10px] font-black uppercase tracking-widest">Время</TableHead>
-                <TableHead className="text-[10px] font-black uppercase tracking-widest">Длительность</TableHead>
-                <TableHead className="text-[10px] font-black uppercase tracking-widest">Сумма</TableHead>
-                <TableHead className="text-[10px] font-black uppercase tracking-widest">Тип</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[...todaySessions].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 10).map((s: any) => (
-                <TableRow key={s.id} onClick={() => setSelectedSession(s)} className="cursor-pointer hover:bg-slate-50">
-                  <TableCell className="font-black">№{s.tableNumber}</TableCell>
-                  <TableCell className="text-xs text-slate-500 font-bold">{format(new Date(s.timestamp), "HH:mm")}</TableCell>
-                  <TableCell className="text-xs font-bold">{s.durationMinutes} мин</TableCell>
-                  <TableCell className="font-black">{s.totalAmount.toFixed(0)} {clubSettings.currency}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className={cn(
-                      "text-[10px] font-black",
-                      s.paymentType === 'CARD' ? "text-blue-500 border-blue-200" : "text-emerald-500 border-emerald-200"
-                    )}>
-                      {s.paymentType === 'CARD' ? "КАРТА" : "НАЛ"}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      {/* Advanced Indicators / Breakdown Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Выручка */}
+        <div className="card-minimal p-6 flex flex-col justify-between h-36">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Общая выручка</p>
+              <div className="text-3xl font-black text-slate-900 leading-none">
+                {stats.total.toLocaleString("ru-RU")} <span className="text-base font-normal text-slate-500">{clubSettings.currency}</span>
+              </div>
+            </div>
+            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+              <Wallet className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="mt-4 space-y-1">
+            <div className="flex h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div className="bg-emerald-500" style={{ width: `${cashPct}%` }} title={`Наличные: ${cashPct.toFixed(0)}%`} />
+              <div className="bg-blue-500" style={{ width: `${cardPct}%` }} title={`Безналичные: ${cardPct.toFixed(0)}%`} />
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-400 font-bold">
+              <span>НАЛ: {stats.cash.toLocaleString("ru-RU")} ({cashPct.toFixed(0)}%)</span>
+              <span>КАРТА: {stats.card.toLocaleString("ru-RU")} ({cardPct.toFixed(0)}%)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Бильярд (Игры) */}
+        <div className="card-minimal p-6 flex flex-col justify-between h-36">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Игры (Столы)</p>
+              <div className="text-3xl font-black text-slate-900 leading-none">
+                {stats.billiard.toLocaleString("ru-RU")} <span className="text-base font-normal text-slate-500">{clubSettings.currency}</span>
+              </div>
+            </div>
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 font-bold mt-auto">
+            Всего закрыто <span className="text-slate-900 font-extrabold">{stats.count}</span> игровых сессий
+          </p>
+        </div>
+
+        {/* Бар и Сервис */}
+        <div className="card-minimal p-6 flex flex-col justify-between h-36">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Бар и Сервис</p>
+              <div className="text-3xl font-black text-slate-900 leading-none">
+                {(stats.bar + stats.service).toLocaleString("ru-RU")} <span className="text-base font-normal text-slate-500">{clubSettings.currency}</span>
+              </div>
+            </div>
+            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+              <Coffee className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="flex justify-between text-[11px] text-slate-400 font-bold mt-auto border-t pt-2 border-slate-100">
+            <span>Бар: {stats.bar.toLocaleString("ru-RU")} {clubSettings.currency}</span>
+            <span>Сбор: {stats.service.toLocaleString("ru-RU")} {clubSettings.currency}</span>
+          </div>
+        </div>
+
+        {/* Скидки & Средний чек */}
+        <div className="card-minimal p-6 flex flex-col justify-between h-36">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Скидки & Ср. Чек</p>
+              <div className="text-3xl font-black text-slate-900 leading-none">
+                {stats.discount.toLocaleString("ru-RU")} <span className="text-base font-normal text-slate-500">{clubSettings.currency}</span>
+              </div>
+            </div>
+            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
+              <Percent className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 font-bold mt-auto">
+            Средний чек: <span className="text-slate-900 font-extrabold">{stats.avg.toFixed(0)} {clubSettings.currency}</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Heatmap & Sessions Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Heatmap */}
+        <Card className="border-2 overflow-hidden shadow-sm lg:col-span-1 flex flex-col">
+          <CardHeader className="bg-slate-50/50 border-b py-4">
+            <CardTitle className="text-sm font-black flex items-center gap-2">
+              <Flame className="w-4 h-4 text-rose-500 animate-pulse" /> ТЕПЛОВАЯ КАРТА НАГРУЗКИ
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-6 flex-1 flex flex-col justify-center">
+            <div className="h-[200px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={heatmapData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis 
+                    dataKey="hour" 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fontSize: 9, fontWeight: 700, fill: '#94a3b8' }}
+                  />
+                  <YAxis hide />
+                  <Tooltip 
+                    cursor={{ fill: '#f8fafc' }}
+                    content={({ active, payload }) => {
+                      if (active && payload && payload.length) {
+                        return (
+                          <div className="bg-slate-900 text-white p-2 rounded-lg text-[10px] font-black">
+                            {payload[0].value} сессий в {payload[0].payload.hour}:00
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                    {heatmapData.map((entry, index) => (
+                      <Cell 
+                        key={`cell-${index}`} 
+                        fill={entry.count > 5 ? '#f43f5e' : entry.count > 2 ? '#f59e0b' : '#3b82f6'} 
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="text-[10px] text-slate-400 font-bold text-center mt-4">
+              График распределения игровых сессий по часам в выбранный период
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Recent Sessions Table */}
+        <Card className="border-2 shadow-sm lg:col-span-2">
+          <CardHeader className="bg-slate-50/50 border-b flex flex-row items-center justify-between py-4">
+            <CardTitle className="text-sm font-black flex items-center gap-2">
+              <History className="w-4 h-4 text-slate-700" /> ДЕТАЛЬНЫЙ ЖУРНАЛ СЕАНСОВ
+            </CardTitle>
+            <Badge variant="secondary" className="font-mono text-[10px] font-black">
+              Найдено: {finalFilteredSessions.length}
+            </Badge>
+          </CardHeader>
+          <CardContent className="p-0">
+            {finalFilteredSessions.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+                <Receipt className="w-12 h-12 text-slate-200 mb-2" />
+                <p className="font-bold text-slate-400 text-sm">Сеансы не найдены</p>
+                <p className="text-xs text-slate-400 mt-1 max-w-xs">
+                  Попробуйте изменить параметры фильтрации или временного периода в блоке выше
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50/50">
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest pl-6">Стол</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Время закрытия</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Длительность</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Игры + Бар</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Итого</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Тип</TableHead>
+                      <TableHead className="text-[10px] font-black uppercase tracking-widest pr-6">Кассир</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedSessions.map((s: any) => (
+                      <TableRow 
+                        key={s.id} 
+                        onClick={() => setSelectedSession(s)} 
+                        className="cursor-pointer hover:bg-slate-50/80 transition-all border-b"
+                      >
+                        <TableCell className="font-black pl-6">Стол №{s.tableNumber}</TableCell>
+                        <TableCell className="text-xs text-slate-500 font-bold">
+                          {format(new Date(s.timestamp), "dd.MM.yyyy HH:mm")}
+                        </TableCell>
+                        <TableCell className="text-xs font-bold text-slate-700">
+                          {s.durationMinutes} мин
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500 font-medium">
+                          {s.gameAmount} + {s.barAmount}
+                        </TableCell>
+                        <TableCell className="font-black text-slate-900">
+                          {s.totalAmount.toLocaleString("ru-RU")} {clubSettings.currency}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={cn(
+                            "text-[10px] font-black px-2 py-0.5 rounded-full",
+                            s.paymentType === 'CARD' ? "text-blue-600 bg-blue-50 border-blue-200" : "text-emerald-600 bg-emerald-50 border-emerald-200"
+                          )}>
+                            {s.paymentType === 'CARD' ? "КАРТА" : "НАЛ"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs font-semibold text-slate-500 pr-6">
+                          {s.user || "Система"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="flex flex-col sm:flex-row justify-between items-center p-4 border-t gap-4">
+                <p className="text-xs text-slate-400 font-bold">
+                  Показано с {((currentPage - 1) * itemsPerPage) + 1} по {Math.min(currentPage * itemsPerPage, finalFilteredSessions.length)} из {finalFilteredSessions.length} сессий
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl font-bold h-9"
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  >
+                    Предыдущая
+                  </Button>
+                  <span className="text-xs font-mono font-black text-slate-600 px-2">
+                    {currentPage} / {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl font-bold h-9"
+                    disabled={currentPage === totalPages}
+                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  >
+                    Следующая
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };
@@ -769,7 +1255,9 @@ const AdminView = ({
   loginPassword,
   setLoginPassword,
   handleAddUser,
-  users
+  users,
+  executeRelayCommand,
+  activeShift
 }: any) => {
   const [activeTab, setActiveTab] = useState("billing");
   
@@ -811,81 +1299,10 @@ const AdminView = ({
 
   const [editingTariff, setEditingTariff] = useState<Tariff | null>(null);
   const [editingPackage, setEditingPackage] = useState<ClubPackage | null>(null);
-  const [editingBarItem, setEditingBarItem] = useState<BarItem | null>(null);
-  const [editingGroup, setEditingGroup] = useState<HostGroup | null>(null);
   const [editingTable, setEditingTable] = useState<TableData | null>(null);
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <Dialog open={isAddBarItemModalOpen} onOpenChange={setIsAddBarItemModalOpen}>
-        <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
-          <DialogHeader className="border-b border-neutral-900 pb-4">
-            <DialogTitle className="text-xl font-mono font-bold tracking-widest text-neutral-100">ДОБАВИТЬ ТОВАР</DialogTitle>
-            <DialogDescription className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
-              СОЗДАНИЕ НОВОЙ ЗАПИСИ В КАТАЛОГЕ БАРА
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Наименование</Label>
-              <Input 
-                value={newBarItem.name}
-                onChange={e => setNewBarItem({...newBarItem, name: e.target.value})}
-                className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Цена продажи</Label>
-                <Input 
-                  type="number"
-                  value={newBarItem.price}
-                  onChange={e => setNewBarItem({...newBarItem, price: Number(e.target.value)})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Себестоимость</Label>
-                <Input 
-                  type="number"
-                  value={newBarItem.costPrice}
-                  onChange={e => setNewBarItem({...newBarItem, costPrice: Number(e.target.value)})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Количество</Label>
-              <Input 
-                type="number"
-                value={newBarItem.quantity}
-                onChange={e => setNewBarItem({...newBarItem, quantity: Number(e.target.value)})}
-                className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-              />
-            </div>
-            <div className="flex items-center justify-between p-3 bg-[#0d0d0d] rounded-lg border border-neutral-800">
-              <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">Контроль остатков</Label>
-              <Switch 
-                checked={newBarItem.trackStock}
-                onCheckedChange={checked => setNewBarItem({...newBarItem, trackStock: checked})}
-              />
-            </div>
-            <button className="w-full h-11 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-emerald-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center cursor-pointer" onClick={async () => {
-              if (!newBarItem.name) return;
-              addBarItem.mutate({ ...newBarItem, quantity: Number(newBarItem.quantity) }, {
-                onSuccess: () => {
-                  toast.success("Товар добавлен");
-                  setIsAddBarItemModalOpen(false);
-                  setNewBarItem({ name: "", price: 0, costPrice: 0, quantity: 0, trackStock: true });
-                },
-                onError: () => {
-                  toast.error("Ошибка при добавлении");
-                }
-              });
-            }}>ДОБАВИТЬ</button>
-          </div>
-        </DialogContent>
-      </Dialog>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-3xl font-black tracking-tight">НАСТРОЙКИ СИСТЕМЫ</h2>
@@ -908,7 +1325,7 @@ const AdminView = ({
         </TabsList>
 
         <TabsContent value="reports" className="mt-6">
-          <ReportsView closedSessions={closedSessions} clubSettings={clubSettings} />
+          <ReportsView closedSessions={closedSessions} clubSettings={clubSettings} tables={tables} activeShift={activeShift} />
         </TabsContent>
 
         <TabsContent value="admin-report" className="mt-6">
@@ -916,59 +1333,7 @@ const AdminView = ({
         </TabsContent>
 
         <TabsContent value="users" className="mt-6">
-          <Card className="border-2">
-            <CardHeader>
-              <CardTitle className="font-black">ПОЛЬЗОВАТЕЛИ</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex gap-4 mb-4">
-                  <Input 
-                    placeholder="Логин"
-                    value={loginUsername}
-                    onChange={e => setLoginUsername(e.target.value)}
-                  />
-                  <Input 
-                    type="password"
-                    placeholder="Пароль"
-                    value={loginPassword}
-                    onChange={e => setLoginPassword(e.target.value)}
-                  />
-                  <Button onClick={handleAddUser}>Добавить</Button>
-              </div>
-              <div className="space-y-4">
-                {users.map(u => (
-                  <div key={u.id} className="grid grid-cols-4 items-center gap-2 p-3 bg-slate-50 rounded-xl">
-                      <span className="font-bold">{u.username}</span>
-                      <select value={u.role} className="border-2 rounded-lg p-1" onChange={async e => {
-                          await updateDoc(doc(db, "users", u.id), { role: e.target.value });
-                          toast.success("Роль изменена");
-                      }}>
-                          <option value="cashier">Кассир</option>
-                          <option value="admin">Админ</option>
-                      </select>
-                      <div className="flex gap-2">
-                        {["tables", "bar", "settings"].map(perm => (
-                            <label key={perm} className="flex items-center gap-1 text-xs font-bold">
-                                <input type="checkbox" checked={u.permissions?.includes(perm)} onChange={async e => {
-                                    const nextPerms = e.target.checked 
-                                      ? [...(u.permissions || []), perm] 
-                                      : (u.permissions || []).filter((p: string) => p !== perm);
-                                    await updateDoc(doc(db, "users", u.id), { permissions: nextPerms });
-                                    toast.success("Доступ изменен");
-                                }} />
-                                {perm}
-                            </label>
-                        ))}
-                      </div>
-                      <Button variant="ghost" className="text-red-500" onClick={async () => {
-                          await deleteDoc(doc(db, "users", u.id));
-                          toast.success("Пользователь удален");
-                      }}>Удалить</Button>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <UsersControl users={users} />
         </TabsContent>
 
         <TabsContent value="shifts" className="mt-6 space-y-6">
@@ -1016,788 +1381,38 @@ const AdminView = ({
         </TabsContent>
 
         <TabsContent value="analytics" className="mt-6">
-          <AnalyticsDashboard data={[{name: 'Пн', amount: 1000}, {name: 'Вт', amount: 2000}]} />
+          <AnalyticsDashboard clubSettings={clubSettings} />
         </TabsContent>
 
         <TabsContent value="billing" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-1 space-y-6">
-              <Card className="border-2">
-                <CardHeader>
-                  <CardTitle className="text-lg font-black">ОБЩИЕ НАСТРОЙКИ</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Новый пароль администратора</Label>
-                    <Input 
-                      placeholder="Введите новый пароль" 
-                      className="rounded-xl border-2 font-bold"
-                      type="password"
-                      onChange={async (e) => {
-                          const val = e.target.value;
-                          if (val.length < 3) return;
-                          await updateDoc(doc(db, "settings", "club"), { adminPassword: val });
-                          toast.success("Пароль обновлен");
-                      }}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Валюта системы</Label>
-                    <Input 
-                      placeholder="Напр: KZT, RUB, USD" 
-                      className="rounded-xl border-2 font-bold"
-                      value={clubSettings.currency}
-                      onChange={async (e) => {
-                        const val = e.target.value;
-                        setClubSettings(prev => ({ ...prev, currency: val }));
-                        try {
-                          await updateDoc(doc(db, "settings", "club"), { currency: val });
-                        } catch (e) {
-                          await setDoc(doc(db, "settings", "club"), { currency: val, packages: clubSettings.packages || [] });
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Обслуживание (%)</Label>
-                    <Input 
-                      type="number"
-                      className="rounded-xl border-2 font-bold"
-                      value={clubSettings.serviceCommission}
-                      onChange={async (e) => {
-                        const val = Number(e.target.value);
-                        setClubSettings(prev => ({ ...prev, serviceCommission: val }));
-                        try {
-                          await updateDoc(doc(db, "settings", "club"), { serviceCommission: val });
-                        } catch (e) {
-                          await setDoc(doc(db, "settings", "club"), { currency: clubSettings.currency, serviceCommission: val, packages: clubSettings.packages || [] });
-                        }
-                      }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-2">
-                <CardHeader>
-                  <CardTitle className="text-lg font-black">НОВЫЙ ТАРИФ</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Название</Label>
-                    <Input 
-                      placeholder="Напр: Вечерний VIP" 
-                      className="rounded-xl border-2 font-bold"
-                      value={newTariff.name}
-                      onChange={e => setNewTariff({...newTariff, name: e.target.value})}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">Цена ({clubSettings.currency}/ч)</Label>
-                      <Input 
-                        type="number" 
-                        className="rounded-xl border-2 font-bold"
-                        value={newTariff.pricePerHour}
-                        onChange={e => setNewTariff({...newTariff, pricePerHour: Number(e.target.value)})}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">Группа</Label>
-                      <Select value={newTariff.groupId || "all"} onValueChange={v => setNewTariff({...newTariff, groupId: v === "all" ? "" : v})}>
-                        <SelectTrigger className="rounded-xl border-2 font-bold">
-                          <SelectValue placeholder="Все столы" />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          <SelectItem value="all">Все столы</SelectItem>
-                          {hostGroups.map(g => (
-                            <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">С (час)</Label>
-                      <Input 
-                        type="number" min="0" max="23"
-                        className="rounded-xl border-2 font-bold"
-                        value={newTariff.startHour}
-                        onChange={e => setNewTariff({...newTariff, startHour: Number(e.target.value)})}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">До (час)</Label>
-                      <Input 
-                        type="number" min="0" max="23"
-                        className="rounded-xl border-2 font-bold"
-                        value={newTariff.endHour}
-                        onChange={e => setNewTariff({...newTariff, endHour: Number(e.target.value)})}
-                      />
-                    </div>
-                  </div>
-                  <Button className="w-full rounded-xl font-black bg-slate-900" onClick={() => handleAddTariff(newTariff)}>
-                    <Plus className="w-4 h-4 mr-2" /> СОЗДАТЬ ТАРИФ
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="border-2">
-                <CardHeader>
-                  <CardTitle className="text-lg font-black">НОВЫЙ ПАКЕТ</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Название</Label>
-                    <Input 
-                      placeholder="Напр: Пакет 2+1" 
-                      className="rounded-xl border-2 font-bold"
-                      value={newPackage.name}
-                      onChange={e => setNewPackage({...newPackage, name: e.target.value})}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">Цена ({clubSettings.currency})</Label>
-                      <Input 
-                        type="number" 
-                        className="rounded-xl border-2 font-bold"
-                        value={newPackage.price}
-                        onChange={e => setNewPackage({...newPackage, price: Number(e.target.value)})}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-black uppercase tracking-widest">Мин.</Label>
-                      <Input 
-                        type="number" 
-                        className="rounded-xl border-2 font-bold"
-                        value={newPackage.durationMinutes}
-                        onChange={e => setNewPackage({...newPackage, durationMinutes: Number(e.target.value)})}
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest">Группа</Label>
-                    <Select value={newPackage.groupId || "all"} onValueChange={v => setNewPackage({...newPackage, groupId: v === "all" ? null : v})}>
-                      <SelectTrigger className="rounded-xl border-2 font-bold">
-                        <SelectValue placeholder="Все столы" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        <SelectItem value="all">Все столы</SelectItem>
-                        {hostGroups.map(g => (
-                          <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button className="w-full rounded-xl font-black bg-emerald-600" onClick={async () => {
-                    if (!newPackage.name || !newPackage.price) return;
-                    const pkg = { ...newPackage, id: Math.random().toString(36).substr(2, 9) };
-                    const updatedPackages = [...(clubSettings.packages || []), pkg];
-                    try {
-                      await updateDoc(doc(db, "settings", "club"), { packages: updatedPackages });
-                      toast.success(`Пакет ${newPackage.name} создан`);
-                      setNewPackage({ name: "", price: 0, durationMinutes: 60 });
-                    } catch (e) {
-                      await setDoc(doc(db, "settings", "club"), { currency: clubSettings.currency, packages: updatedPackages });
-                    }
-                  }}>
-                    <Plus className="w-4 h-4 mr-2" /> СОЗДАТЬ ПАКЕТ
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-
-            <div className="lg:col-span-2 space-y-6">
-              <Card className="border-2">
-                <CardHeader>
-                  <CardTitle className="text-lg font-black">СПИСОК ТАРИФОВ</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-slate-50/50">
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Название</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Группа</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Время</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Цена</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest w-10"></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {tariffs.map(t => (
-                        <TableRow key={t.id}>
-                          <TableCell className="font-black">{t.name}</TableCell>
-                          <TableCell className="text-xs font-bold text-slate-500">
-                            {hostGroups.find(g => g.id === t.groupId)?.name || "Все"}
-                          </TableCell>
-                          <TableCell className="text-xs font-bold">{t.startHour}:00 - {t.endHour}:00</TableCell>
-                          <TableCell className="font-black">{t.pricePerHour} {clubSettings.currency}/ч</TableCell>
-                          <TableCell>
-                            <div className="flex gap-1">
-                              <Button variant="ghost" size="icon" className="text-blue-500 hover:bg-blue-50" onClick={() => setEditingTariff(t)}>
-                                <Settings className="w-4 h-4" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="text-rose-500 hover:bg-rose-50" onClick={() => handleDeleteTariff(t.id)}>
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-
-              <Card className="border-2">
-                <CardHeader>
-                  <CardTitle className="text-lg font-black">СПИСОК ПАКЕТОВ</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-slate-50/50">
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Название</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Длительность</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest">Цена</TableHead>
-                        <TableHead className="text-[10px] font-black uppercase tracking-widest w-10"></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {clubSettings.packages?.map(pkg => (
-                        <TableRow key={pkg.id}>
-                          <TableCell className="font-black">{pkg.name}</TableCell>
-                          <TableCell className="text-xs font-bold">{pkg.durationMinutes} мин</TableCell>
-                          <TableCell className="text-xs font-bold text-slate-500">
-                            {hostGroups.find(g => g.id === pkg.groupId)?.name || "Все"}
-                          </TableCell>
-                          <TableCell className="font-black">{pkg.price} {clubSettings.currency}</TableCell>
-                          <TableCell>
-                            <div className="flex gap-1">
-                              <Button variant="ghost" size="icon" className="text-blue-500 hover:bg-blue-50" onClick={() => setEditingPackage(pkg)}>
-                                <Settings className="w-4 h-4" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="text-rose-500 hover:bg-rose-50" onClick={async () => {
-                                const updated = clubSettings.packages.filter(p => p.id !== pkg.id);
-                                try {
-                                  await updateDoc(doc(db, "settings", "club"), { packages: updated });
-                                  toast.success("Пакет удален");
-                                } catch (e) {
-                                  toast.error("Ошибка при удалении пакета");
-                                }
-                              }}>
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
+          <BillingControl tariffs={tariffs} clubSettings={clubSettings} hostGroups={hostGroups} />
         </TabsContent>
 
-        <TabsContent value="tables" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="lg:col-span-1 border-2">
-              <CardHeader>
-                <CardTitle className="text-lg font-black">ДОБАВИТЬ СТОЛ</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase tracking-widest">Номер стола</Label>
-                  <Input 
-                    type="number" 
-                    className="rounded-xl border-2 font-bold"
-                    value={newTableNumber}
-                    onChange={e => setNewTableNumber(Number(e.target.value))}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase tracking-widest">Группа</Label>
-                  <Select value={newTableGroup} onValueChange={setNewTableGroup}>
-                    <SelectTrigger className="rounded-xl border-2 font-bold">
-                      <SelectValue placeholder="Выберите группу" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      <SelectItem value="none">Без группы</SelectItem>
-                      {hostGroups.map(g => (
-                        <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button className="w-full rounded-xl font-black bg-slate-900" onClick={() => handleAddTable(newTableNumber, newTableGroup)}>
-                  <Plus className="w-4 h-4 mr-2" /> ДОБАВИТЬ СТОЛ
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-2 border-2">
-              <CardHeader>
-                <CardTitle className="text-lg font-black">СПИСОК СТОЛОВ</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50/50">
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">№</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Группа</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Статус</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tables.sort((a, b) => a.number - b.number).map(t => (
-                      <TableRow key={t.id}>
-                        <TableCell className="font-black">Стол №{t.number}</TableCell>
-                        <TableCell className="text-xs font-bold text-slate-500">
-                          {hostGroups.find(g => g.id === t.groupId)?.name || "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className={cn(
-                            "text-[10px] font-black",
-                            t.startTime ? "text-rose-500 border-rose-200" : "text-emerald-500 border-emerald-200"
-                          )}>
-                            {t.startTime ? "ЗАНЯТ" : "СВОБОДЕН"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex gap-1">
-                            <Button variant="ghost" size="icon" className="text-blue-500 hover:bg-blue-50" onClick={() => setEditingTable(t)}>
-                              <Settings className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" className="text-rose-500 hover:bg-rose-50" onClick={() => handleDeleteTable(t.id)}>
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="tables" className="mt-6">
+          <TablesControl 
+            tables={tables} 
+            hostGroups={hostGroups} 
+            clubSettings={clubSettings} 
+            onTestRelay={(tableNumber, action) => {
+              executeRelayCommand(tableNumber, action);
+            }} 
+          />
         </TabsContent>
 
-        <TabsContent value="groups" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="lg:col-span-1 border-2">
-              <CardHeader>
-                <CardTitle className="text-lg font-black">НОВАЯ ГРУППА</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase tracking-widest">Название</Label>
-                  <Input 
-                    placeholder="Напр: VIP Зал" 
-                    className="rounded-xl border-2 font-bold"
-                    value={newGroupName}
-                    onChange={e => setNewGroupName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[10px] font-black uppercase tracking-widest">Описание</Label>
-                  <Input 
-                    placeholder="Напр: Столы с PS5" 
-                    className="rounded-xl border-2 font-bold"
-                    value={newGroupDesc}
-                    onChange={e => setNewGroupDesc(e.target.value)}
-                  />
-                </div>
-                <Button className="w-full rounded-xl font-black bg-slate-900" onClick={() => handleAddGroup(newGroupName, newGroupDesc)}>
-                  <Plus className="w-4 h-4 mr-2" /> СОЗДАТЬ ГРУППУ
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-2 border-2">
-              <CardHeader>
-                <CardTitle className="text-lg font-black">СПИСОК ГРУПП</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50/50">
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Название</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Описание</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {hostGroups.map(g => (
-                      <TableRow key={g.id}>
-                        <TableCell className="font-black">{g.name}</TableCell>
-                        <TableCell className="text-xs font-bold text-slate-500">{g.description}</TableCell>
-                        <TableCell>
-                          <div className="flex gap-1">
-                            <Button variant="ghost" size="icon" className="text-blue-500 hover:bg-blue-50" onClick={() => setEditingGroup(g)}>
-                              <Settings className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" className="text-rose-500 hover:bg-rose-50" onClick={() => handleDeleteGroup(g.id)}>
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="groups" className="mt-6">
+          <GroupsControl hostGroups={hostGroups} tables={tables} />
         </TabsContent>
 
-        <TabsContent value="bar" className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 gap-6">
-            <Card className="border-2">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg font-black">УПРАВЛЕНИЕ БАРОМ</CardTitle>
-                <Button className="rounded-xl font-black bg-slate-900" onClick={() => setIsAddBarItemModalOpen(true)}>
-                  <Plus className="w-4 h-4 mr-2" /> ДОБАВИТЬ ТОВАР
-                </Button>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50/50">
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Товар</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Цена</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest">Остаток</TableHead>
-                      <TableHead className="text-[10px] font-black uppercase tracking-widest w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {barItems.map(item => (
-                      <TableRow key={item.id}>
-                        <TableCell className="font-black">{item.name}</TableCell>
-                        <TableCell className="font-black">{item.price} {clubSettings.currency}</TableCell>
-                        <TableCell>
-                          {item.trackStock ? (
-                            <Badge variant="outline" className={cn(
-                              "text-[10px] font-black",
-                              item.quantity <= 5 ? "text-rose-500 border-rose-200" : "text-slate-500 border-slate-200"
-                            )}>
-                              {item.quantity} шт
-                            </Badge>
-                          ) : (
-                            <span className="text-xs font-bold text-slate-400">∞</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex gap-1">
-                            <Button variant="ghost" size="icon" className="text-blue-500 hover:bg-blue-50" onClick={() => setEditingBarItem(item)}>
-                              <Settings className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" className="text-rose-500 hover:bg-rose-50" onClick={async () => {
-                              try {
-                                await deleteDoc(doc(db, "barItems", item.id));
-                                toast.success("Товар удален");
-                              } catch (e) {
-                                toast.error("Ошибка при удалении");
-                              }
-                            }}>
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="bar" className="mt-6">
+          <BarControl barItems={barItems} clubSettings={clubSettings} user={user} />
         </TabsContent>
 
-        <TabsContent value="logs" className="mt-6 space-y-6">
-          <Card className="border-2">
-            <CardHeader>
-              <CardTitle className="text-lg font-black">ЛОГИ СИСТЕМЫ</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50/50">
-                    <TableHead className="text-[10px] font-black uppercase tracking-widest">Время</TableHead>
-                    <TableHead className="text-[10px] font-black uppercase tracking-widest">Пользователь</TableHead>
-                    <TableHead className="text-[10px] font-black uppercase tracking-widest">Действие</TableHead>
-                    <TableHead className="text-[10px] font-black uppercase tracking-widest">Детали</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {logs.map(log => (
-                    <TableRow key={log.id}>
-                      <TableCell className="text-xs font-bold text-slate-500">{format(new Date(log.timestamp), "HH:mm:ss")}</TableCell>
-                      <TableCell className="font-black text-xs">{log.user}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-[10px] font-black">
-                          {log.action}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs font-medium text-slate-600">{log.details}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        <TabsContent value="logs" className="mt-6">
+          <LogsView logs={logs} clubSettings={clubSettings} />
         </TabsContent>
       </Tabs>
 
       {/* Edit Dialogs */}
-      <Dialog open={!!editingTariff} onOpenChange={(open) => !open && setEditingTariff(null)}>
-        <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
-          <DialogHeader className="border-b border-neutral-900 pb-4">
-            <DialogTitle className="text-xl font-mono font-bold tracking-widest text-neutral-100">РЕДАКТИРОВАТЬ ТАРИФ</DialogTitle>
-            <DialogDescription className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
-              ИЗМЕНЕНИЕ ПАРАМЕТРОВ СЕТКИ ТАРИФА
-            </DialogDescription>
-          </DialogHeader>
-          {editingTariff && (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Название</Label>
-                <Input 
-                  value={editingTariff.name}
-                  onChange={e => setEditingTariff({...editingTariff, name: e.target.value})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Цена ({clubSettings.currency}/ч)</Label>
-                  <Input 
-                    type="number"
-                    value={editingTariff.pricePerHour}
-                    onChange={e => setEditingTariff({...editingTariff, pricePerHour: Number(e.target.value)})}
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Группа</Label>
-                  <Select value={editingTariff.groupId || "all"} onValueChange={v => setEditingTariff({...editingTariff, groupId: v === "all" ? "" : v})}>
-                    <SelectTrigger className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#141414] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs">
-                      <SelectItem value="all">Все столы</SelectItem>
-                      {hostGroups.map(g => (
-                        <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <button className="w-full h-11 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-amber-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center cursor-pointer" onClick={async () => {
-                if (!editingTariff) return;
-                try {
-                  const { id, ...data } = editingTariff;
-                  await updateDoc(doc(db, "tariffs", id), data);
-                  toast.success("Тариф обновлен");
-                  setEditingTariff(null);
-                } catch (e) {
-                  toast.error("Ошибка при обновлении");
-                }
-              }}>СОХРАНИТЬ</button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!editingPackage} onOpenChange={(open) => !open && setEditingPackage(null)}>
-        <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
-          <DialogHeader className="border-b border-neutral-900 pb-4">
-            <DialogTitle className="text-xl font-mono font-bold tracking-widest text-neutral-100">РЕДАКТИРОВАТЬ ПАКЕТ</DialogTitle>
-            <DialogDescription className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
-              ИЗМЕНЕНИЕ ПАРАМЕТРОВ ПАКЕТНОГО ПРЕДЛОЖЕНИЯ
-            </DialogDescription>
-          </DialogHeader>
-          {editingPackage && (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Название</Label>
-                <Input 
-                  value={editingPackage.name}
-                  onChange={e => setEditingPackage({...editingPackage, name: e.target.value})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Цена ({clubSettings.currency})</Label>
-                  <Input 
-                    type="number"
-                    value={editingPackage.price}
-                    onChange={e => setEditingPackage({...editingPackage, price: Number(e.target.value)})}
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Мин.</Label>
-                  <Input 
-                    type="number"
-                    value={editingPackage.durationMinutes}
-                    onChange={e => setEditingPackage({...editingPackage, durationMinutes: Number(e.target.value)})}
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Группа</Label>
-                <Select value={editingPackage.groupId || "all"} onValueChange={v => setEditingPackage({...editingPackage, groupId: v === "all" ? null : v})}>
-                  <SelectTrigger className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-[#141414] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs">
-                    <SelectItem value="all">Все столы</SelectItem>
-                    {hostGroups.map(g => (
-                      <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <button className="w-full h-11 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-amber-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center cursor-pointer" onClick={async () => {
-                if (!editingPackage) return;
-                const updatedPackages = clubSettings.packages.map(p => p.id === editingPackage.id ? editingPackage : p);
-                try {
-                  await updateDoc(doc(db, "settings", "club"), { packages: updatedPackages });
-                  toast.success("Пакет обновлен");
-                  setEditingPackage(null);
-                } catch (e) {
-                  toast.error("Ошибка при обновлении");
-                }
-              }}>СОХРАНИТЬ</button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!editingBarItem} onOpenChange={(open) => !open && setEditingBarItem(null)}>
-        <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
-          <DialogHeader className="border-b border-neutral-900 pb-4">
-            <DialogTitle className="text-xl font-mono font-bold tracking-widest text-neutral-100">РЕДАКТИРОВАТЬ ТОВАР</DialogTitle>
-            <DialogDescription className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
-              ИЗМЕНЕНИЕ ХАРАКТЕРИСТИК И ЗАПАСОВ ТОВАРА
-            </DialogDescription>
-          </DialogHeader>
-          {editingBarItem && (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Наименование</Label>
-                <Input 
-                  value={editingBarItem.name}
-                  onChange={e => setEditingBarItem({...editingBarItem, name: e.target.value})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Цена продажи</Label>
-                  <Input 
-                    type="number"
-                    value={editingBarItem.price}
-                    onChange={e => setEditingBarItem({...editingBarItem, price: Number(e.target.value)})}
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Себестоимость</Label>
-                  <Input 
-                    type="number"
-                    value={editingBarItem.costPrice}
-                    onChange={e => setEditingBarItem({...editingBarItem, costPrice: Number(e.target.value)})}
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-[#0d0d0d] rounded-lg border border-neutral-800">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">Контроль остатков</Label>
-                <Switch 
-                  checked={editingBarItem.trackStock}
-                  onCheckedChange={checked => setEditingBarItem({...editingBarItem, trackStock: checked})}
-                />
-              </div>
-
-              {editingBarItem.trackStock && (
-                <div className="space-y-2">
-                  <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Изменить остаток (сейчас: {editingBarItem.quantity})</Label>
-                  <Input 
-                    type="number"
-                    placeholder="Введите число"
-                    className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                    onChange={e => {
-                       const val = Number(e.target.value);
-                       setEditingBarItem(curr => curr ? {...curr, quantity: (curr.quantity || 0) + val} : null);
-                    }}
-                  />
-                </div>
-              )}
-
-              <button className="w-full h-11 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-amber-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center cursor-pointer" onClick={async () => {
-                if (!editingBarItem) return;
-                try {
-                  const { id, ...data } = editingBarItem;
-                  await updateDoc(doc(db, "barItems", id), data);
-                  toast.success("Товар обновлен");
-                  setEditingBarItem(null);
-                } catch (e) {
-                  toast.error("Ошибка при обновлении");
-                }
-              }}>СОХРАНИТЬ</button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!editingGroup} onOpenChange={(open) => !open && setEditingGroup(null)}>
-        <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
-          <DialogHeader className="border-b border-neutral-900 pb-4">
-            <DialogTitle className="text-xl font-mono font-bold tracking-widest text-neutral-100">РЕДАКТИРОВАТЬ ГРУППУ</DialogTitle>
-            <DialogDescription className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
-              ИЗМЕНЕНИЕ ПАРАМЕТРОВ ГРУППЫ СТОЛОВ
-            </DialogDescription>
-          </DialogHeader>
-          {editingGroup && (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Название</Label>
-                <Input 
-                  value={editingGroup.name}
-                  onChange={e => setEditingGroup({...editingGroup, name: e.target.value})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-[9px] font-mono text-neutral-500 uppercase tracking-widest ml-1">Описание</Label>
-                <Input 
-                  value={editingGroup.description}
-                  onChange={e => setEditingGroup({...editingGroup, description: e.target.value})}
-                  className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-lg font-mono text-xs"
-                />
-              </div>
-              <button className="w-full h-11 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-amber-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center cursor-pointer" onClick={async () => {
-                if (!editingGroup) return;
-                try {
-                  const { id, ...data } = editingGroup;
-                  await updateDoc(doc(db, "hostGroups", id), data);
-                  toast.success("Группа обновлена");
-                  setEditingGroup(null);
-                } catch (e) {
-                  toast.error("Ошибка при обновлении");
-                }
-              }}>СОХРАНИТЬ</button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={!!editingTable} onOpenChange={(open) => !open && setEditingTable(null)}>
         <DialogContent className="sm:max-w-md bg-[#141414] border border-neutral-800 text-neutral-200 font-mono rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.95)]">
           <DialogHeader className="border-b border-neutral-900 pb-4">
@@ -1828,7 +1443,9 @@ const AdminView = ({
                   setEditingTable({...editingTable, groupId: newGroupId});
                 }}>
                   <SelectTrigger className="bg-[#0a0a0a] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs h-9">
-                    <SelectValue />
+                    <SelectValue placeholder="Без группы">
+                      {(!editingTable.groupId || editingTable.groupId === "none") ? "Без группы" : (hostGroups.find(g => g.id === editingTable.groupId)?.name || "Без группы")}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-[#141414] border-neutral-800 text-neutral-200 rounded-lg font-mono text-xs">
                     <SelectItem value="none">Без группы</SelectItem>
@@ -2760,7 +2377,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<TablesView tables={tables} setSelectedTable={setSelectedTable} setIsControlModalOpen={setIsControlModalOpen} clubSettings={clubSettings} activeShift={activeShift} user={user} closedSessions={closedSessions} activeOrders={activeOrders} />} />
             <Route path="/bar-stock" element={<BarStockView barItems={barItems} clubSettings={clubSettings} />} />
-            <Route path="/reports" element={user.role === 'admin' ? <ReportsView closedSessions={closedSessions} clubSettings={clubSettings} tables={tables} /> : <TablesView tables={tables} setSelectedTable={setSelectedTable} setIsControlModalOpen={setIsControlModalOpen} clubSettings={clubSettings} activeShift={activeShift} user={user} closedSessions={closedSessions} activeOrders={activeOrders} />} />
+            <Route path="/reports" element={user.role === 'admin' ? <ReportsView closedSessions={closedSessions} clubSettings={clubSettings} tables={tables} activeShift={activeShift} /> : <TablesView tables={tables} setSelectedTable={setSelectedTable} setIsControlModalOpen={setIsControlModalOpen} clubSettings={clubSettings} activeShift={activeShift} user={user} closedSessions={closedSessions} activeOrders={activeOrders} />} />
             <Route path="/admin" element={user.role === 'admin' ? <AdminView 
               tables={tables} 
               hostGroups={hostGroups} 
@@ -2784,6 +2401,8 @@ export default function App() {
               setLoginPassword={setLoginPassword}
               handleAddUser={handleAddUser}
               users={users}
+              executeRelayCommand={executeRelayCommand}
+              activeShift={activeShift}
             /> : <TablesView tables={tables} setSelectedTable={setSelectedTable} setIsControlModalOpen={setIsControlModalOpen} clubSettings={clubSettings} user={user} closedSessions={closedSessions} activeOrders={activeOrders} />} />
           </Routes>
         </main>
@@ -2819,117 +2438,143 @@ export default function App() {
                           </button>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <div className="space-y-3">
-                            {/* Billiard Start or Active Play Section */}
-                            {!isBilliardActive ? (
-                              <div className="bg-[#0a0a0a] border border-neutral-900 rounded-lg p-4 shadow-inset-screen relative overflow-hidden space-y-4">
-                                <div className="absolute top-0 right-0 w-2/3 h-full bg-gradient-to-l from-white/5 to-transparent pointer-events-none transform skew-x-12 z-20"></div>
-                                
-                                <div>
-                                  <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">Игра не запущена</Label>
-                                  <div className="text-xs font-mono text-neutral-400 font-bold uppercase mt-1">
-                                    ЗАПУСТИТЬ ИГРУ СТОЛА
-                                  </div>
-                                </div>
+                        <div className="space-y-4">
+                          {/* Информационный баннер активной сессии */}
+                          <div className="bg-[#0b0b0b] border border-neutral-900/80 rounded-xl p-3.5 flex flex-wrap gap-4 justify-between items-center text-xs font-mono">
+                            <div className="space-y-1">
+                              <span className="block text-[8px] text-neutral-500 uppercase tracking-widest">СТАТУС СТОЛА</span>
+                              <div className="flex items-center gap-2">
+                                <span className={cn(
+                                  "w-2 h-2 rounded-full",
+                                  activeModalTable?.pausedAt ? "bg-amber-500 animate-pulse" : isBilliardActive ? "bg-red-500 animate-pulse" : "bg-cyan-500"
+                                )} />
+                                <span className={cn(
+                                  "font-bold uppercase tracking-wide",
+                                  activeModalTable?.pausedAt ? "text-amber-500 animate-pulse" : isBilliardActive ? "text-red-500 animate-pulse" : "text-cyan-500"
+                                )}>
+                                  {activeModalTable?.pausedAt ? "НА ПАУЗЕ" : isBilliardActive ? "ИДЕТ ИГРА" : "ОТКРЫТ СЧЕТ (ОЖИДАНИЕ ИГРЫ)"}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="space-y-1 text-right">
+                              <span className="block text-[8px] text-neutral-500 uppercase tracking-widest">СЧЕТ ОТКРЫТ В</span>
+                              <span className="text-neutral-400 font-bold">
+                                {activeModalTable?.sessionCreatedAt ? format(new Date(activeModalTable.sessionCreatedAt), "HH:mm:ss") : "—:—:—"}
+                              </span>
+                            </div>
+                          </div>
 
-                                <button 
-                                  onClick={() => handleOpenTable(activeModalTable.id)}
-                                  className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#181818] text-emerald-500 border border-neutral-800 shadow-[0_3px_0_#050505] hover:bg-[#202020] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                                >
-                                  <Play className="w-3.5 h-3.5 text-emerald-500" /> ПОСТОПЛАТА
-                                </button>
-
-                                {clubSettings.packages && clubSettings.packages.length > 0 && (
-                                  <div className="space-y-2 pt-2 border-t border-neutral-900/60">
-                                    <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">Пакетные тарифы</Label>
-                                    <div className="grid grid-cols-2 gap-2">
-                                      {clubSettings.packages.filter(pkg => !pkg.groupId || pkg.groupId === activeModalTable?.groupId).map(pkg => (
-                                        <button 
-                                          key={pkg.id}
-                                          onClick={() => handleOpenTable(activeModalTable.id, pkg.id)}
-                                          className="h-12 px-2 bg-[#121212] border border-neutral-800 text-neutral-300 font-mono text-[10px] rounded-lg hover:border-neutral-700 active:bg-neutral-900 active:translate-y-[1px] transition-all flex flex-col justify-center items-center gap-0.5 cursor-pointer"
-                                        >
-                                          <span className="uppercase tracking-wider font-bold truncate max-w-full">{pkg.name}</span>
-                                          <span className="text-[9px] text-amber-500 font-digital">{pkg.price} {clubSettings.currency}</span>
-                                        </button>
-                                      ))}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="space-y-3">
+                              {/* Раздел управления игровым временем (бильярд) */}
+                              {!isBilliardActive ? (
+                                <div className="bg-[#0a0a0a] border border-neutral-900 rounded-lg p-4 shadow-inset-screen relative overflow-hidden space-y-4">
+                                  <div className="absolute top-0 right-0 w-2/3 h-full bg-gradient-to-l from-white/5 to-transparent pointer-events-none transform skew-x-12 z-20"></div>
+                                  
+                                  <div>
+                                    <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">ТАЙМЕР ИГРЫ НЕ ЗАПУЩЕН</Label>
+                                    <div className="text-xs font-mono text-neutral-400 font-bold uppercase mt-1">
+                                      ВЫБЕРИТЕ РЕЖИМ ЗАПУСКА
                                     </div>
                                   </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="bg-[#0a0a0a] border border-neutral-900 rounded-lg p-4 shadow-inset-screen relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-2/3 h-full bg-gradient-to-l from-white/5 to-transparent pointer-events-none transform skew-x-12 z-20"></div>
-                                <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">Текущий тариф</Label>
-                                <div className="text-xs font-mono text-neutral-400 font-bold uppercase mt-1">
-                                  {activeModalTable.packageName || activeModalTable.tariffName || 'Постоплата'}
+
+                                  <button 
+                                    onClick={() => handleOpenTable(activeModalTable.id)}
+                                    className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#181818] text-emerald-500 border border-neutral-800 shadow-[0_3px_0_#050505] hover:bg-[#202020] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer font-bold"
+                                  >
+                                    <Play className="w-3.5 h-3.5 text-emerald-500" /> ▶ ЗАПУСТИТЬ ПОСТОПЛАТУ
+                                  </button>
+
+                                  {clubSettings.packages && clubSettings.packages.length > 0 && (
+                                    <div className="space-y-2 pt-2 border-t border-neutral-900/60">
+                                      <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">ЗАПУСК ПАКЕТНЫХ ТАРИФОВ</Label>
+                                      <div className="grid grid-cols-2 gap-2">
+                                        {clubSettings.packages.filter(pkg => !pkg.groupId || pkg.groupId === activeModalTable?.groupId).map(pkg => (
+                                          <button 
+                                            key={pkg.id}
+                                            onClick={() => handleOpenTable(activeModalTable.id, pkg.id)}
+                                            className="h-12 px-2 bg-[#121212] border border-neutral-800 text-neutral-300 font-mono text-[10px] rounded-lg hover:border-neutral-700 active:bg-neutral-900 active:translate-y-[1px] transition-all flex flex-col justify-center items-center gap-0.5 cursor-pointer"
+                                          >
+                                            <span className="uppercase tracking-wider font-bold truncate max-w-full">{pkg.name}</span>
+                                            <span className="text-[9px] text-amber-500 font-digital">{pkg.price} {clubSettings.currency}</span>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
-                                <div className="text-2xl font-digital font-bold text-amber-500 drop-shadow-[0_0_5px_rgba(245,158,11,0.5)] mt-2">
-                                  {(() => {
-                                    const now = new Date();
-                                    let totalPaused = activeModalTable?.totalPausedMs || 0;
-                                    if (activeModalTable?.pausedAt) {
-                                      totalPaused += now.getTime() - new Date(activeModalTable.pausedAt).getTime();
-                                    }
-                                    const durationMs = Math.max(0, now.getTime() - new Date(activeModalTable?.startTime!).getTime() - totalPaused);
-                                    const durationMinutes = Math.floor(durationMs / 60000);
-                                    
-                                    if (activeModalTable?.packagePrice) return activeModalTable.packagePrice;
-                                    return (durationMinutes / 60) * (activeModalTable?.pricePerHour || 0);
-                                  })().toFixed(0)} <span className="text-xs font-mono font-normal uppercase">{clubSettings.currency}</span>
+                              ) : (
+                                <div className="bg-[#0a0a0a] border border-neutral-900 rounded-lg p-4 shadow-inset-screen relative overflow-hidden">
+                                  <div className="absolute top-0 right-0 w-2/3 h-full bg-gradient-to-l from-white/5 to-transparent pointer-events-none transform skew-x-12 z-20"></div>
+                                  <Label className="text-[8px] font-mono text-neutral-500 uppercase tracking-widest">АКТИВНЫЙ ТАРИФ ИГРЫ</Label>
+                                  <div className="text-xs font-mono text-neutral-400 font-bold uppercase mt-1">
+                                    {activeModalTable.packageName || activeModalTable.tariffName || 'Постоплата (поминутно)'}
+                                  </div>
+                                  <div className="text-2xl font-digital font-bold text-amber-500 drop-shadow-[0_0_5px_rgba(245,158,11,0.5)] mt-2">
+                                    {(() => {
+                                      const now = new Date();
+                                      let totalPaused = activeModalTable?.totalPausedMs || 0;
+                                      if (activeModalTable?.pausedAt) {
+                                        totalPaused += now.getTime() - new Date(activeModalTable.pausedAt).getTime();
+                                      }
+                                      const durationMs = Math.max(0, now.getTime() - new Date(activeModalTable?.startTime!).getTime() - totalPaused);
+                                      const durationMinutes = Math.floor(durationMs / 60000);
+                                      
+                                      if (activeModalTable?.packagePrice) return activeModalTable.packagePrice;
+                                      return (durationMinutes / 60) * (activeModalTable?.pricePerHour || 0);
+                                    })().toFixed(0)} <span className="text-xs font-mono font-normal uppercase">{clubSettings.currency}</span>
+                                  </div>
                                 </div>
-                              </div>
-                            )}
+                              )}
 
-                            {/* Billiard Pause Control - only visible if game is running */}
-                            {isBilliardActive && (
+                              {/* Управление паузой бильярда - только при запущенной игре */}
+                              {isBilliardActive && (
+                                <button 
+                                  onClick={() => handlePauseTable(activeModalTable.id)}
+                                  className={cn(
+                                    "w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest border transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_3px_0_#050505] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] font-bold",
+                                    activeModalTable.pausedAt 
+                                      ? "bg-[#18261c] text-emerald-400 border-emerald-900/50 hover:bg-[#1d3023]" 
+                                      : "bg-[#26211c] text-amber-500 border-amber-900/50 hover:bg-[#302820]"
+                                  )}
+                                >
+                                  {activeModalTable.pausedAt ? <Play className="w-4 h-4 text-emerald-400 animate-pulse" /> : <Pause className="w-4 h-4 text-amber-500" />}
+                                  {activeModalTable.pausedAt ? "▶ ПРОДОЛЖИТЬ ИГРУ" : "⏸ ПРИОСТАНОВИТЬ (ПАУЗА)"}
+                                </button>
+                              )}
+
+                              {/* Остановка поминутного времени */}
+                              {isBilliardActive && !activeModalTable.packageId && (
+                                <button 
+                                  onClick={() => handleClosePostpaidTime(activeModalTable.id)}
+                                  className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#221c1c] text-rose-500 border border-rose-950/50 shadow-[0_3px_0_#050505] hover:bg-[#282020] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer font-bold"
+                                >
+                                  <XCircle className="w-4 h-4 text-rose-500 animate-pulse" /> ⏹ ОСТАНОВИТЬ ТАЙМЕР ИГРЫ
+                                </button>
+                              )}
+
+                              {/* Общие действия по сессии */}
                               <button 
-                                onClick={() => handlePauseTable(activeModalTable.id)}
-                                className={cn(
-                                  "w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest border transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_3px_0_#050505] active:translate-y-[1px] active:shadow-[0_1px_0_#050505]",
-                                  activeModalTable.pausedAt 
-                                    ? "bg-[#222222] text-emerald-500 border-neutral-700 hover:bg-[#282828]" 
-                                    : "bg-[#222222] text-amber-500 border-neutral-700 hover:bg-[#282828]"
-                                )}
+                                onClick={() => setIsBarModalOpen(true)}
+                                className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#1a2126] text-cyan-400 border border-cyan-900/40 shadow-[0_3px_0_#050505] hover:bg-[#1f2830] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer font-bold"
                               >
-                                {activeModalTable.pausedAt ? <Play className="w-4 h-4 text-emerald-500 animate-pulse" /> : <Pause className="w-4 h-4 text-amber-500" />}
-                                {activeModalTable.pausedAt ? "ИГРА" : "ПАУЗА"}
+                                <Coffee className="w-4 h-4 text-cyan-400" /> 🛒 ДОБАВИТЬ ИЗ БАРА
                               </button>
-                            )}
 
-                            {/* Close Postpaid Time Control - only visible for postpaid running game */}
-                            {isBilliardActive && !activeModalTable.packageId && (
                               <button 
-                                onClick={() => handleClosePostpaidTime(activeModalTable.id)}
-                                className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#221c1c] text-rose-500 border border-rose-950/50 shadow-[0_3px_0_#050505] hover:bg-[#282020] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                onClick={() => setIsMoveModalOpen(true)}
+                                className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#26211a] text-orange-400 border border-orange-900/40 shadow-[0_3px_0_#050505] hover:bg-[#30281f] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer font-bold"
                               >
-                                <XCircle className="w-4 h-4 text-rose-500 animate-pulse" /> ЗАКРЫТЬ ВРЕМЯ
+                                ⇄ ПЕРЕМЕСТИТЬ ЗА ДРУГОЙ СТОЛ
                               </button>
-                            )}
 
-                            {/* Common Session Controls */}
-                            <button 
-                              onClick={() => setIsBarModalOpen(true)}
-                              className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-cyan-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              <Coffee className="w-4 h-4 text-cyan-500" /> БАР
-                            </button>
-
-                            <button 
-                              onClick={() => setIsMoveModalOpen(true)}
-                              className="w-full h-12 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#222222] text-orange-500 border border-neutral-700 shadow-[0_3px_0_#050505] hover:bg-[#282828] active:translate-y-[1px] active:shadow-[0_1px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              ПЕРЕМЕСТИТЬ
-                            </button>
-
-                            <button 
-                              onClick={() => setIsCloseModalOpen(true)}
-                              className="w-full h-14 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#2a1a1a] text-[#ff3333] border border-red-900/50 shadow-[0_4px_0_#050505] hover:bg-[#321a1a] active:translate-y-[2px] active:shadow-[0_2px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                            >
-                              <XCircle className="w-4 h-4 text-[#ff3333] drop-shadow-[0_0_3px_rgba(255,51,51,0.5)]" /> ЗАКРЫТЬ СЕССИЮ
-                            </button>
-                          </div>
+                              <button 
+                                onClick={() => setIsCloseModalOpen(true)}
+                                className="w-full h-14 mt-2 rounded-lg font-mono text-xs uppercase tracking-widest bg-[#2a1212] text-red-500 border border-red-900/50 shadow-[0_4px_0_#050505] hover:bg-[#351616] active:translate-y-[2px] active:shadow-[0_2px_0_#050505] transition-all flex items-center justify-center gap-2 cursor-pointer font-bold"
+                              >
+                                <XCircle className="w-4 h-4 text-red-500 drop-shadow-[0_0_3px_rgba(255,51,51,0.5)]" /> 🧾 ЗАВЕРШИТЬ СЕССИЮ СТОЛА (РАСЧЕТ)
+                              </button>
+                            </div>
 
                           {/* Right Column: Added Bar Items & Completed Packages */}
                           <div className="space-y-4">
@@ -2972,7 +2617,8 @@ export default function App() {
                             </div>
                           </div>
                         </div>
-                      )}
+                      </div>
+                    )}
                     </>
                   )}
                 </div>

@@ -1,20 +1,44 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# JT - BUSINESS
 
-# Run and deploy your AI Studio app
+Профессиональная биллинговая система для управления бильярдными клубами.
 
-This contains everything you need to run your app locally.
+## Описание
 
-View your app in AI Studio: https://ai.studio/apps/7352964f-47b7-43f5-b111-255d08746fe5
+**JT - BUSINESS** — это Full-Stack веб-приложение, предназначенное для автоматизации работы бильярдных клубов. Система обеспечивает:
+- Поминутный расчет стоимости игры.
+- Управление заказами бара и складской учет.
+- Ведение кассовых смен.
+- Финансовую аналитику.
+- Интеграцию с аппаратным обеспечением (управление освещением столов через реле).
+- Логирование действий пользователей.
 
-## Run Locally
+## Основные возможности
 
-**Prerequisites:**  Node.js
+- **Биллинг:** Гибкие тарифы (дневные, вечерние, праздничные) и пакетные предложения.
+- **Интеграция:** Управление светом над столами через Chrome-расширение или серверный API.
+- **Аналитика:** Статистика выручки, посещаемости и загрузки столов.
+- **Локализация:** Интерфейс на русском языке.
 
+## Технологический стек
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Shadcn UI, Motion, Recharts.
+- **Backend:** Express.js, Node.js.
+- **База данных:** Firebase (Firestore) для синхронизации в реальном времени.
+- **Аппаратная часть:** Chrome Extension (Manifest V3) для связи с контроллерами реле.
+
+## Запуск
+
+1. Установка зависимостей:
+   ```bash
+   npm install
+   ```
+
+2. Запуск в режиме разработки:
+   ```bash
+   npm run dev
+   ```
+
+3. Сборка для продакшена:
+   ```bash
+   npm run build
+   ```
